@@ -1,0 +1,113 @@
+// TODO: maybe put all the frames in one large rawdata file (for optimization)
+
+constant u16 BAD_APPLE_FRAMES = 6573
+global u16 badApple.frameCounter
+
+function void loadupDataSelect()
+{
+	System.writeDisplayLine("Bad Apple In Sonic 3 A.I.R. - ACCURATE - LelJader")
+	
+	VDP.Config.setActiveDisplay(true)
+	VDP.Config.setPlayfieldSizeInPixels(512, 256)
+	VDP.Config.setNameTableBasePlaneA(0xc000)
+	VDP.Config.setNameTableBasePlaneB(0xe000)
+	
+	Renderer.setScreenSize(255, 191)		// fix for black borders
+	
+	BadApple.update()
+}
+
+function void BadApple.update()
+{
+	Audio.playAudio("badapple", AudioContext.CONTEXT_MUSIC)
+	
+	while badApple.frameCounter < BAD_APPLE_FRAMES
+	{
+		waitForNextFrame()
+		
+		for (u8 i = 0; i < 16; ++i)
+		{
+			u32 color1 = 0xff000000
+			u32 color2 = 0xffffffff
+			
+			if Input.buttonDown(BUTTON_Y)
+			{
+				color1 = 0xffffffff
+				color2 = 0xff000000
+			}
+			
+			Renderer.setPaletteColor(i, Color.lerp(u64(color1), u64(color2), (i / 15.0f)))
+		}
+	
+		++level.framecounter
+		
+		if (level.framecounter & 1) == 0
+		{
+			badApple.getFrame()
+			updateSpritePattern(0x8ae000, 0, 0x6000 / 2)
+		}
+		else
+		{
+			badApple.drawFrameToVRAM()	// this is only really needed to be called once
+			++badApple.frameCounter
+		}
+		
+		if Input.buttonPressed(BUTTON_B) 
+			break
+	}
+	
+	Audio.stopChannel(0)
+	FadeOutScreenBlocking()
+	Game.returnToMainMenu()
+}
+
+// gets the frame
+function bool badApple.getFrame()
+{
+	u32 address = 0x8ae000
+	string key = stringformat("%05d", badApple.frameCounter)
+	u32 j = 0
+	for (u8 l = 0; l < 192; ++l)
+	{
+		u16 bytes = System.loadExternalPaletteData(key, l, 0x880000, 0xff)
+		for (u16 i = 0; i < 256; ++i)
+		{
+			u32 col = u32[0x880000+u32(i*4)]
+			u8 palette = (u8(col) & 0xf0) >> 4
+			if (i % 2) == 0
+			{
+				u8[address] = palette << 4
+			}
+			else
+			{
+				u8[address] |= palette
+				address += 1
+				if (i % 8) == 7 && i
+				{
+					address += 0x1c
+				}
+			}
+		}
+		j += 4
+		if (l % 8) == 0
+			j = (l / 8) * (0x20*32)
+		address = 0x8ae000 + j
+	}
+	return true
+}
+
+function void badApple.drawFrameToVRAM()
+{
+	u16 vram = 0xc000
+	for (u16 l = 0; l < 24;)
+	{
+		for (u16 i = 0; i < 32; ++i)
+		{
+			setVRAM(vram, i+u16(l*32))
+			vram += 2
+		}
+		
+		l += 1
+		vram = 0xc000 + u16(l * 0x80)
+	}
+}
